@@ -59,7 +59,7 @@ fn second(file_path: &str) -> Result<(), Box<dyn Error>> {
             }
         }
 
-        result += minimum_colors.values().fold(1, |v, x| v * x);
+        result += minimum_colors.values().product::<i32>();
     }
 
     println!("result is {}", result);
