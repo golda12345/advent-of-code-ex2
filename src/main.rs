@@ -1,9 +1,20 @@
 use std::collections::HashMap;
-use std::error::Error;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::num::ParseIntError;
+use thiserror::Error;
 
-fn first(file_path: &str) -> Result<(), Box<dyn Error>> {
+#[derive(Debug, Error)]
+enum DataError {
+    #[error("parsed data is invalid")]
+    InvalidData,
+    #[error("cant read the file")]
+    Io(#[from] std::io::Error),
+    #[error("parse error")]
+    ParseInt(#[from] ParseIntError),
+}
+
+fn first(file_path: &str) -> Result<(), DataError> {
     let color_to_num = HashMap::from([("blue", 14), ("green", 13), ("red", 12)]);
 
     let reader = BufReader::new(File::open(file_path)?);
@@ -11,22 +22,28 @@ fn first(file_path: &str) -> Result<(), Box<dyn Error>> {
 
     for l in reader.lines() {
         let line = l?;
-        let Some((game, throws)) = line.split_once(": ") else {
-            return Err("invalid data".into());
+        let Some((game, one_game_throws_str)) = line.split_once(": ") else {
+            return Err(DataError::InvalidData);
         };
 
-        let game_num = game.split(" ").last().unwrap().parse::<u32>()?;
+        let game_num = game
+            .split(" ")
+            .last()
+            .ok_or(DataError::InvalidData)?
+            .parse::<u32>()?;
 
-        let vec_throw: Vec<&str> = throws.split("; ").collect();
-        let mut valid = true;
-        for t in vec_throw.iter() {
-            for g in t.split(", ").collect::<Vec<&str>>().iter() {
-                let (num, colors) = g.split_once(" ").unwrap();
-                valid = valid && color_to_num[colors] >= num.parse::<u32>().unwrap();
+        let one_game_throws: Vec<&str> = one_game_throws_str.split("; ").collect();
+        let mut valid_game = true;
+        for current_throw in one_game_throws.iter() {
+            for color_and_num in current_throw.split(", ").collect::<Vec<&str>>().iter() {
+                let Some((num, color)) = color_and_num.split_once(" ") else {
+                    return Err(DataError::InvalidData);
+                };
+                valid_game = valid_game && color_to_num[color] >= num.parse::<u32>()?;
             }
         }
 
-        if valid {
+        if valid_game {
             result += game_num;
         }
     }
@@ -36,30 +53,33 @@ fn first(file_path: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn second(file_path: &str) -> Result<(), Box<dyn Error>> {
+fn second(file_path: &str) -> Result<(), DataError> {
     let reader = BufReader::new(File::open(file_path)?);
     let mut result = 0;
 
     for l in reader.lines() {
         let line = l?;
-        let Some((_, throws)) = line.split_once(": ") else {
-            return Err("invalid data".into());
+        let Some((_, one_game_throws_str)) = line.split_once(": ") else {
+            return Err(DataError::InvalidData);
         };
 
-        let vec_throw: Vec<&str> = throws.split("; ").collect();
+        let one_game_throws: Vec<&str> = one_game_throws_str.split("; ").collect();
         let mut minimum_colors = HashMap::from([("red", 0), ("blue", 0), ("green", 0)]);
 
-        for t in vec_throw.iter() {
-            for g in t.split(", ").collect::<Vec<&str>>().iter() {
-                let (num, colors) = g.split_once(" ").unwrap();
-                let mut n = num.parse::<i32>().unwrap();
+        for current_throw in one_game_throws.iter() {
+            for color_and_num in current_throw.split(", ").collect::<Vec<&str>>() {
+                let Some((num, color)) = color_and_num.split_once(" ") else {
+                    return Err(DataError::InvalidData);
+                };
+
+                let mut parsed_num = num.parse::<u32>()?;
                 minimum_colors
-                    .entry(colors)
-                    .and_modify(|v| *v = *v.max(&mut n));
+                    .entry(color)
+                    .and_modify(|v| *v = *v.max(&mut parsed_num));
             }
         }
 
-        result += minimum_colors.values().product::<i32>();
+        result += minimum_colors.values().product::<u32>();
     }
 
     println!("result is {}", result);
@@ -67,7 +87,9 @@ fn second(file_path: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> anyhow::Result<()> {
     first("input.txt")?;
-    second("input.txt")
+    second("input.txt")?;
+
+    Ok(())
 }
